@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
-  ActionButton, AddressForm, AddressSummary, EmptyState, ErrorNotice, Heading, Page, TextField,
+  ActionButton, AddressForm, AddressSummary, EmptyState, ErrorNotice, Heading, Page, ProductTile, TextField,
 } from "../components/ui";
 import { useShop } from "../store";
 
@@ -12,7 +12,7 @@ export default function CheckoutScreen() {
     customer, addresses, cart, palette, checkoutAddressId, setCheckoutAddressId,
     checkoutAddress, setCheckoutAddress, checkoutName, setCheckoutName,
     checkoutPhone, setCheckoutPhone, deliveryMode, setDeliveryMode,
-    saveAddressAsDefault, setSaveAddressAsDefault,
+    saveAddressAsDefault, setSaveAddressAsDefault, wishlist,
   } = useShop();
   const [useNewAddress, setUseNewAddress] = useState(false);
   const [error, setError] = useState("");
@@ -59,6 +59,22 @@ export default function CheckoutScreen() {
     <Page>
       <Heading title="Delivery details" subtitle="Choose where and how you'd like your order delivered." />
       {error ? <ErrorNotice text={error} /> : null}
+      {customer && wishlist.length ? (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: palette.dark, fontSize: 17, fontWeight: "800" }}>Add from your wishlist</Text>
+              <Text style={{ color: palette.muted, fontSize: 12 }}>Add saved items to this basket before checkout.</Text>
+            </View>
+            <Pressable onPress={() => router.push("/wishlist")} accessibilityRole="button">
+              <Text style={{ color: palette.primary, fontWeight: "700" }}>View all</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+            {wishlist.slice(0, 4).map((item) => <ProductTile key={item.id} product={item.product} />)}
+          </View>
+        </View>
+      ) : null}
       {!cart.length ? (
         <EmptyState title="Basket is empty" text="Add products before starting checkout." action={<ActionButton label="Browse products" onPress={() => router.replace("/(tabs)")} />} />
       ) : (
