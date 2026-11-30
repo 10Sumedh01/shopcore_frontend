@@ -130,8 +130,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function fetchBranding(signal?: AbortSignal) {
-  return request<ShopBranding>("/shop/", { signal });
+export async function fetchBranding(signal?: AbortSignal) {
+  const branding = await request<ShopBranding>("/shop/", { signal });
+  if (!branding || typeof branding.min_order_value !== "string") {
+    throw new ApiError(
+      "The shop API is missing min_order_value. Restart or deploy the updated Django backend.",
+      0,
+    );
+  }
+  return branding;
 }
 
 export function fetchProducts(query = "", signal?: AbortSignal) {

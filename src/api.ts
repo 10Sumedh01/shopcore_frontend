@@ -140,8 +140,15 @@ export function fetchProducts(query: string, signal?: AbortSignal) {
   return request<Product[] | ProductMatch[]>(`/products/${suffix}`, { signal });
 }
 
-export function fetchShopBranding(signal?: AbortSignal) {
-  return request<ShopBranding>("/shop/", { signal });
+export async function fetchShopBranding(signal?: AbortSignal) {
+  const branding = await request<ShopBranding>("/shop/", { signal });
+  if (!branding || typeof branding.min_order_value !== "string") {
+    throw new ApiError(
+      "The shop API is missing min_order_value. Restart or deploy the updated Django backend.",
+      0,
+    );
+  }
+  return branding;
 }
 
 export function requestOtp(phone: string) {
