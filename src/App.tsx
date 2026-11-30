@@ -69,6 +69,37 @@ type ProductCardData = { product: Product; matchedBy?: ProductMatch["matched_by"
 type Toast = { id: number; message: string; tone: "success" | "info" };
 type AddressTextField = Exclude<keyof CustomerAddressInput, "is_default">;
 
+function getSavedStep(): Step {
+  try {
+    const saved = sessionStorage.getItem("shopcore-current-view");
+    if (saved === "confirming") return "cart";
+    if (saved === "success") return "shop";
+    const validSteps: Step[] = [
+      "shop",
+      "detail",
+      "cart",
+      "checkout",
+      "login",
+      "account",
+      "addresses",
+      "orders",
+      "wishlist",
+    ];
+    return validSteps.find((step) => step === saved) ?? "shop";
+  } catch {
+    return "shop";
+  }
+}
+
+function getSavedProductId(): number | null {
+  try {
+    const productId = Number(sessionStorage.getItem("shopcore-current-product"));
+    return Number.isSafeInteger(productId) && productId > 0 ? productId : null;
+  } catch {
+    return null;
+  }
+}
+
 const EMPTY_ADDRESS: CustomerAddressInput = {
   label: "Home",
   apartment_name: "",
@@ -678,7 +709,8 @@ function ProgressSteps({ active }: { active: number }) {
 function App() {
   const [branding, setBranding] = useState<ShopBranding>(DEFAULT_BRANDING);
   const [brandingError, setBrandingError] = useState("");
-  const [step, setStep] = useState<Step>("shop");
+  const [step, setStep] = useState<Step>(getSavedStep);
+  const [restoredProductId] = useState<number | null>(getSavedProductId);
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<ProductCardData[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -771,6 +803,21 @@ function App() {
   }, [cart]);
 
   useEffect(() => {
+    try {
+      const savedStep = step === "confirming" ? "cart" : step === "success" ? "shop" : step;
+      sessionStorage.setItem("shopcore-current-view", savedStep);
+      if (step === "detail") {
+        const productId = selectedProduct?.id ?? restoredProductId;
+        if (productId) sessionStorage.setItem("shopcore-current-product", String(productId));
+      } else {
+        sessionStorage.removeItem("shopcore-current-product");
+      }
+    } catch {
+      showToast("This browser couldn't save your current page for refresh.", "info");
+    }
+  }, [step, selectedProduct?.id, restoredProductId]);
+
+  useEffect(() => {
     const controller = new AbortController();
     fetchCustomerProfile(controller.signal)
       .then((profile) => {
@@ -782,9 +829,15 @@ function App() {
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (!(error instanceof ApiError) || error.status !== 401) {
-          setAccountError(formatPhoneError(error));
+        if (error instanceof ApiError && error.status === 401) {
+          if (["account", "addresses", "orders", "wishlist"].includes(step)) {
+            setLoginReturnStep(step);
+            setLoginCancelStep("shop");
+            setStep("login");
+          }
+          return;
         }
+        setAccountError(formatPhoneError(error));
       });
     return () => controller.abort();
   }, []);
@@ -878,9 +931,14 @@ function App() {
   }, [search]);
 
   useEffect(() => {
-    if (step !== "detail" || selectedProduct === null) return;
+    if (step !== "detail") return;
+    const productId = selectedProduct?.id ?? restoredProductId;
+    if (productId === null) {
+      setStep("shop");
+      return;
+    }
     const controller = new AbortController();
-    const productId = selectedProduct.id;
+    const isRestoringProduct = selectedProduct === null;
     setDetailLoading(true);
     setRelatedLoading(true);
     setDetailError("");
@@ -891,6 +949,10 @@ function App() {
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setDetailError(error instanceof Error ? error.message : "Product details couldn't be refreshed.");
+          if (isRestoringProduct) {
+            setStep("shop");
+            showToast("The previous product page couldn't be restored.", "info");
+          }
         }
       })
       .finally(() => {
@@ -913,7 +975,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [step, selectedProduct?.id]);
+  }, [step, selectedProduct?.id, restoredProductId]);
 
   useEffect(() => {
     if (step === "detail" && selectedProduct) {
