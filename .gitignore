@@ -1,0 +1,7 @@
+/node_modules/
+/dist/
+/shopcore/
+/.env
+/.env.*
+!/.env.example
+*.tsbuildinfo
