@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 520" fill="none">
+  <rect width="640" height="520" rx="32" fill="#F3EEE6"/>
+  <circle cx="320" cy="248" r="176" fill="#EADBC7"/>
+  <circle cx="320" cy="248" r="143" stroke="#D7C2A8" stroke-width="2"/>
+  <path d="M228 189h183l-13 207H241l-13-207Z" fill="#F4F0E4"/>
+  <path d="M228 189h183l-13 54H241l-13-54Z" fill="#B7865E"/>
+  <path d="m248 172 25-47h93l25 47" fill="#D6B38B"/>
+  <path d="M269 125h75v36h-75z" fill="#EEE2CF"/>
+  <path d="M265 271h107v75H265z" fill="#D8E0C6"/>
+  <path d="M286 291h65v11h-65zm0 22h45v8h-45z" fill="#6F8756"/>
+  <circle cx="197" cy="280" r="37" fill="#D88C59"/>
+  <path d="M196 241c-2-16 7-25 21-29" stroke="#6D8853" stroke-width="7" stroke-linecap="round"/>
+  <path d="M424 290c-28-18-38-47-21-69 27 9 44 31 37 58-2 7-8 12-16 11Z" fill="#849C63"/>
+  <path d="M418 282c3-17 10-31 21-42" stroke="#4F7049" stroke-width="5" stroke-linecap="round"/>
+  <rect x="270" y="366" width="103" height="35" rx="9" fill="#FFFFFF" fill-opacity=".92"/>
+  <text x="321" y="389" fill="#72563E" font-family="Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="3" text-anchor="middle">SAMPLE</text>
+  <rect x="26" y="26" width="116" height="34" rx="17" fill="#FFFFFF" fill-opacity=".82"/>
+  <text x="84" y="48" fill="#72563E" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="2" text-anchor="middle">DEMO ART</text>
+</svg>
