@@ -19,6 +19,7 @@ export const DEFAULT_BRANDING: ShopBranding = {
   accent_color: "#d7ed9b",
   background_color: "#f7f8f4",
   logo: "",
+  min_order_value: "100.00",
 };
 
 function validHex(value: string | undefined, fallback: string) {

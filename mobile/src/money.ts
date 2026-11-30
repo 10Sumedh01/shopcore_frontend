@@ -1,3 +1,5 @@
+import type { CartItem } from "./types";
+
 const DECIMAL_PATTERN = /^(\d+)(?:\.(\d*))?$/;
 
 export function decimalToScaled(value: string, places: number): bigint | null {
@@ -45,6 +47,16 @@ export function lineTotalCents(price: string, quantity: string): bigint | null {
   if (remainder * 2n > 1000n) return quotient + 1n;
   if (remainder * 2n < 1000n) return quotient;
   return quotient % 2n === 0n ? quotient : quotient + 1n;
+}
+
+export function cartSubtotalCents(items: CartItem[]): bigint | null {
+  let total = 0n;
+  for (const item of items) {
+    const line = lineTotalCents(item.product.price, item.quantity);
+    if (line === null) return null;
+    total += line;
+  }
+  return total;
 }
 
 export function formatPhoneInput(value: string): string {

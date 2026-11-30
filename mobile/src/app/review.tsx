@@ -3,22 +3,23 @@ import { useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { createOrder } from "../api";
 import {
-  ActionButton, AddressSummary, deliveryAddress, ErrorNotice, Heading, Page,
+  ActionButton, AddressSummary, deliveryAddress, ErrorNotice, Heading, MinimumOrderProgress, Page,
 } from "../components/ui";
-import { formatINR, lineTotalCents } from "../money";
+import { cartSubtotalCents, decimalToScaled, formatINR, lineTotalCents } from "../money";
 import { useShop } from "../store";
 
 export default function ReviewScreen() {
   const {
-    cart, cartSubtotal, customer, addresses, checkoutAddressId, checkoutAddress,
+    cart, cartSubtotal, branding, customer, addresses, checkoutAddressId, checkoutAddress,
     checkoutName, checkoutPhone, deliveryMode, saveAddressAsDefault, palette,
-    draftOrder, setDraftOrder, setOrderItems, refreshCart,
+    draftOrder, setDraftOrder, setOrderItems, refreshBranding, refreshCart,
   } = useShop();
   const [busy, setBusy] = useState(false);
   const [error, setLocalError] = useState("");
   const lock = useRef(false);
   const savedAddress = addresses.find((address) => address.id === checkoutAddressId);
   const address = savedAddress ?? checkoutAddress;
+  const minimumOrder = decimalToScaled(branding.min_order_value, 2);
 
   async function placeOrder() {
     if (draftOrder) {
@@ -30,16 +31,27 @@ export default function ReviewScreen() {
     setBusy(true);
     setLocalError("");
     try {
-      const valid = await refreshCart();
-      if (!valid) {
+      const refreshedCart = await refreshCart();
+      if (!refreshedCart) {
         setLocalError("Review your basket; product availability has changed.");
+        return;
+      }
+      const currentBranding = await refreshBranding();
+      const minimum = decimalToScaled(currentBranding.min_order_value, 2);
+      const subtotal = cartSubtotalCents(refreshedCart);
+      if (minimum === null || subtotal === null) {
+        setLocalError("The minimum order value couldn't be checked. Please try again.");
+        return;
+      }
+      if (subtotal < minimum) {
+        setLocalError(`Add ${formatINR(minimum - subtotal)} more to meet the ${formatINR(minimum)} minimum order.`);
         return;
       }
       const order = await createOrder(
         customer?.phone ?? checkoutPhone,
         customer?.name ?? checkoutName,
         deliveryMode,
-        cart,
+        refreshedCart,
         savedAddress
           ? { address_id: savedAddress.id }
           : {
@@ -48,7 +60,7 @@ export default function ReviewScreen() {
             },
       );
       setDraftOrder(order);
-      setOrderItems(cart);
+      setOrderItems(refreshedCart);
       router.replace("/confirming");
     } catch (cause) {
       setLocalError(cause instanceof Error ? cause.message : "Your order couldn't be prepared.");
@@ -77,6 +89,7 @@ export default function ReviewScreen() {
             <Text style={{ color: palette.ink, fontWeight: "800" }}>Items subtotal</Text>
             <Text style={{ color: palette.dark, fontWeight: "800" }}>{cartSubtotal === null ? "—" : formatINR(cartSubtotal)}</Text>
           </View>
+          <MinimumOrderProgress subtotal={cartSubtotal} minimum={minimumOrder} />
           <View style={{ gap: 6 }}>
             <Text style={{ color: palette.dark, fontSize: 16, fontWeight: "800" }}>Delivering to {customer?.name || checkoutName}</Text>
             <Text style={{ color: palette.muted }}>{customer?.phone || checkoutPhone}</Text>

@@ -132,6 +132,7 @@ const DEFAULT_BRANDING: ShopBranding = {
   accent_color: "#d7ed9b",
   background_color: "#f7f8f4",
   logo: "",
+  min_order_value: "100.00",
 };
 
 function validHexColor(value: string, fallback: string): string {
@@ -188,6 +189,17 @@ function quantityIssue(item: CartItem): string | null {
   if (!item.product.in_stock || quantity > stockMilli(item.product))
     return "This quantity is no longer available. Update it or remove the item.";
   return null;
+}
+
+function calculateCartSubtotal(items: CartItem[]): bigint | null {
+  let total = 0n;
+  for (const item of items) {
+    if (quantityIssue(item)) return null;
+    const line = lineTotalCents(item.product.price, item.quantity);
+    if (line === null) return null;
+    total += line;
+  }
+  return total;
 }
 
 function formatPhoneError(error: unknown): string {
@@ -706,6 +718,49 @@ function ProgressSteps({ active }: { active: number }) {
   );
 }
 
+function MinimumOrderProgress({
+  subtotal,
+  minimum,
+}: {
+  subtotal: bigint | null;
+  minimum: bigint | null;
+}) {
+  const remaining = subtotal !== null && minimum !== null && subtotal < minimum
+    ? minimum - subtotal
+    : 0n;
+  const progress = subtotal === null || minimum === null || minimum <= 0n
+    ? 0
+    : Math.min(100, Number((subtotal * 100n) / minimum));
+
+  return (
+    <div className="minimum-order-progress" role="status" aria-live="polite">
+      <div className="minimum-order-progress-heading">
+        <span>Minimum order</span>
+        <strong>{minimum === null ? "Unavailable" : formatINR(minimum)}</strong>
+      </div>
+      <div
+        className="minimum-order-progress-track"
+        role="progressbar"
+        aria-label="Minimum order progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress}
+      >
+        <span style={{ width: `${progress}%` }} />
+      </div>
+      <p>
+        {minimum === null
+          ? "The minimum order value is unavailable."
+          : subtotal === null
+            ? "Review basket quantities to see your progress."
+            : remaining > 0n
+              ? `Add ${formatINR(remaining)} more to continue.`
+              : "Minimum order reached."}
+      </p>
+    </div>
+  );
+}
+
 function App() {
   const [branding, setBranding] = useState<ShopBranding>(DEFAULT_BRANDING);
   const [brandingError, setBrandingError] = useState("");
@@ -1001,15 +1056,9 @@ function App() {
 
   const cartCount = cart.length;
   const estimatedSubtotal = useMemo(() => {
-    let total = 0n;
-    for (const item of cart) {
-      if (quantityIssue(item)) return null;
-      const line = lineTotalCents(item.product.price, item.quantity);
-      if (line === null) return null;
-      total += line;
-    }
-    return total;
+    return calculateCartSubtotal(cart);
   }, [cart]);
+  const minimumOrder = decimalToScaled(branding.min_order_value, 2);
 
   function showToast(message: string, tone: Toast["tone"] = "success") {
     setToast({ id: ++toastSequence.current, message, tone });
@@ -1271,13 +1320,13 @@ function App() {
     updateQuantity(item.product.id, formatScaled(adjusted, 3));
   }
 
-  async function revalidateCart(): Promise<boolean> {
+  async function revalidateCart(): Promise<CartItem[] | null> {
     let response: Product[] | ProductMatch[];
     try {
       response = await fetchProducts("");
     } catch (error) {
       setCheckoutError(error instanceof Error ? error.message : "Basket could not be checked.");
-      return false;
+      return null;
     }
     const currentProducts = isProductMatchList(response)
       ? response.map((result) => result.product)
@@ -1303,9 +1352,38 @@ function App() {
     if (hasIssues) {
       setCheckoutError("Review the availability and quantities in your basket before continuing.");
       setStep("cart");
+      return null;
+    }
+    return refreshedCart;
+  }
+
+  async function validateMinimumOrder(items: CartItem[]): Promise<boolean> {
+    try {
+      const currentBranding = await fetchShopBranding();
+      setBranding(currentBranding);
+      setBrandingError("");
+
+      const minimum = decimalToScaled(currentBranding.min_order_value, 2);
+      const subtotal = calculateCartSubtotal(items);
+      if (minimum === null || subtotal === null) {
+        setCheckoutError("The minimum order value couldn't be checked. Please try again.");
+        return false;
+      }
+      if (subtotal < minimum) {
+        const remaining = minimum - subtotal;
+        setCheckoutError(`Add ${formatINR(remaining)} more to meet the ${formatINR(minimum)} minimum order.`);
+        setStep("cart");
+        return false;
+      }
+      return true;
+    } catch (error) {
+      setCheckoutError(
+        error instanceof Error
+          ? `The minimum order value couldn't be checked. ${error.message}`
+          : "The minimum order value couldn't be checked. Please try again.",
+      );
       return false;
     }
-    return true;
   }
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
@@ -1354,8 +1432,8 @@ function App() {
     }
 
     if (!reviewingCheckout) {
-      const isCartValid = await revalidateCart();
-      if (!isCartValid) {
+      const refreshedCart = await revalidateCart();
+      if (!refreshedCart || !(await validateMinimumOrder(refreshedCart))) {
         setSubmitting(false);
         submissionLock.current = false;
         return;
@@ -1367,15 +1445,15 @@ function App() {
       return;
     }
 
-    const isCartValid = await revalidateCart();
-    if (!isCartValid) {
+    const refreshedCart = await revalidateCart();
+    if (!refreshedCart || !(await validateMinimumOrder(refreshedCart))) {
       setSubmitting(false);
       submissionLock.current = false;
       return;
     }
 
     try {
-      const normalizedItems = cart.map((item) => {
+      const normalizedItems = refreshedCart.map((item) => {
         const quantity = decimalToScaled(item.quantity, 3);
         if (quantity === null || quantity <= 0n) throw new Error("Check item quantities in your basket.");
         return { ...item, quantity: formatScaled(quantity, 3) };
@@ -2124,13 +2202,17 @@ function App() {
                     <span>Subtotal estimate</span>
                     <strong>{estimatedSubtotal === null ? "Review quantities" : formatINR(estimatedSubtotal)}</strong>
                   </div>
+                  {cart.length > 0 && (
+                    <MinimumOrderProgress subtotal={estimatedSubtotal} minimum={minimumOrder} />
+                  )}
                   <p className="summary-caption">Delivery fee is calculated by the shop when you place your order.</p>
                   <button
                     className="button button-primary button-wide"
                     type="button"
                     disabled={cart.some((item) => quantityIssue(item) !== null)}
-                    onClick={() => {
+                    onClick={async () => {
                       setCheckoutError("");
+                      if (!(await validateMinimumOrder(cart))) return;
                       setReviewingCheckout(false);
                       setStep("checkout");
                     }}
@@ -2330,6 +2412,7 @@ function App() {
                   <span>Subtotal estimate</span>
                   <strong>{estimatedSubtotal === null ? "—" : formatINR(estimatedSubtotal)}</strong>
                 </div>
+                <MinimumOrderProgress subtotal={estimatedSubtotal} minimum={minimumOrder} />
                 <p className="summary-caption">Final subtotal and delivery fee are confirmed by the shop.</p>
               </aside>
             </div>

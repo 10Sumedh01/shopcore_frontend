@@ -19,9 +19,9 @@ import {
   isProductMatchList,
 } from "./api";
 import {
+  cartSubtotalCents,
   decimalToScaled,
   formatScaled,
-  lineTotalCents,
 } from "./money";
 import { DEFAULT_BRANDING, paletteFor, type Palette } from "./theme";
 import type {
@@ -55,6 +55,7 @@ const EMPTY_ADDRESS: CustomerAddressInput = {
 
 type StoreValue = {
   branding: ShopBranding;
+  refreshBranding: () => Promise<ShopBranding>;
   palette: Palette;
   customer: CustomerProfile | null;
   setCustomer: (customer: CustomerProfile | null) => void;
@@ -73,7 +74,7 @@ type StoreValue = {
   adjustQuantity: (item: CartItem, direction: -1 | 1) => string | null;
   setQuantity: (productId: number, quantity: string) => void;
   removeFromCart: (productId: number) => void;
-  refreshCart: () => Promise<boolean>;
+  refreshCart: () => Promise<CartItem[] | null>;
   draftOrder: OrderResponse | null;
   setDraftOrder: (order: OrderResponse | null) => void;
   placedOrder: OrderResponse | null;
@@ -139,15 +140,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const palette = useMemo(() => paletteFor(branding), [branding]);
-  const cartSubtotal = useMemo(() => {
-    let total = 0n;
-    for (const item of cart) {
-      const line = lineTotalCents(item.product.price, item.quantity);
-      if (line === null) return null;
-      total += line;
-    }
-    return total;
-  }, [cart]);
+  const cartSubtotal = useMemo(() => cartSubtotalCents(cart), [cart]);
 
   useEffect(() => {
     let active = true;
@@ -216,6 +209,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAccountLoading(false);
     }
   }, [customer]);
+
+  const refreshBranding = async () => {
+    const latest = await fetchBranding();
+    setBranding(latest);
+    return latest;
+  };
 
   useEffect(() => {
     if (!customer) return;
@@ -298,15 +297,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       setCart(refreshed);
       if (hasIssues) setError("Some products or quantities changed. Review your basket before checkout.");
-      return !hasIssues;
+      return hasIssues ? null : refreshed;
     } catch (cause) {
       setError(messageOf(cause));
-      return false;
+      return null;
     }
   };
 
   const value: StoreValue = {
     branding,
+    refreshBranding,
     palette,
     customer,
     setCustomer: changeCustomer,

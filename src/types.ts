@@ -19,6 +19,7 @@ export type ShopBranding = {
   accent_color: string;
   background_color: string;
   logo: string;
+  min_order_value: string;
 };
 
 export type CustomerAddress = {

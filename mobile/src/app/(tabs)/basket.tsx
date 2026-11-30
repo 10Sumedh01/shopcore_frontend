@@ -1,18 +1,38 @@
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
-import { ActionButton, EmptyState, ErrorNotice, Heading, Page, QuantityControl } from "../../components/ui";
-import { decimalToScaled, formatINR, formatQuantity, lineTotalCents } from "../../money";
+import {
+  ActionButton, EmptyState, ErrorNotice, Heading, MinimumOrderProgress, Page, QuantityControl,
+} from "../../components/ui";
+import {
+  cartSubtotalCents, decimalToScaled, formatINR, formatQuantity, lineTotalCents,
+} from "../../money";
 import { useShop } from "../../store";
 
 export default function BasketScreen() {
   const {
-    cart, cartSubtotal, cartReady, palette, adjustQuantity, setQuantity,
-    removeFromCart, refreshCart, setError, error,
+    cart, cartSubtotal, cartReady, branding, palette, adjustQuantity, setQuantity,
+    removeFromCart, refreshBranding, refreshCart, setError, error,
   } = useShop();
+  const minimumOrder = decimalToScaled(branding.min_order_value, 2);
 
   async function continueCheckout() {
-    const valid = await refreshCart();
-    if (valid) router.push("/checkout");
+    try {
+      const [currentBranding, refreshedCart] = await Promise.all([refreshBranding(), refreshCart()]);
+      if (!refreshedCart) return;
+      const minimum = decimalToScaled(currentBranding.min_order_value, 2);
+      const subtotal = cartSubtotalCents(refreshedCart);
+      if (minimum === null || subtotal === null) {
+        setError("The minimum order value couldn't be checked. Please try again.");
+        return;
+      }
+      if (subtotal < minimum) {
+        setError(`Add ${formatINR(minimum - subtotal)} more to meet the ${formatINR(minimum)} minimum order.`);
+        return;
+      }
+      router.push("/checkout");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The minimum order value couldn't be checked.");
+    }
   }
 
   return (
@@ -61,6 +81,7 @@ export default function BasketScreen() {
             <Text style={{ color: palette.ink, fontWeight: "700" }}>Subtotal</Text>
             <Text style={{ color: palette.dark, fontWeight: "800" }}>{cartSubtotal === null ? "—" : formatINR(cartSubtotal)}</Text>
           </View>
+          <MinimumOrderProgress subtotal={cartSubtotal} minimum={minimumOrder} />
           <Text style={{ color: palette.muted, fontSize: 12 }}>Delivery fee is calculated from your delivery option.</Text>
           <ActionButton label="Continue to delivery" onPress={() => void continueCheckout()} />
         </>

@@ -41,6 +41,45 @@ export function Heading({ title, subtitle }: { title: string; subtitle?: string 
   );
 }
 
+export function MinimumOrderProgress({
+  subtotal,
+  minimum,
+}: {
+  subtotal: bigint | null;
+  minimum: bigint | null;
+}) {
+  const { palette } = useShop();
+  const remaining = subtotal !== null && minimum !== null && subtotal < minimum
+    ? minimum - subtotal
+    : 0n;
+  const progress = subtotal === null || minimum === null || minimum <= 0n
+    ? 0
+    : Math.min(100, Number((subtotal * 100n) / minimum));
+
+  return (
+    <View style={{ gap: 8, padding: 12, borderWidth: 1, borderColor: palette.line, borderRadius: 10, backgroundColor: palette.card }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+        <Text style={{ color: palette.muted, fontSize: 12 }}>Minimum order</Text>
+        <Text style={{ color: palette.dark, fontSize: 12, fontWeight: "800" }}>
+          {minimum === null ? "Unavailable" : formatINR(minimum)}
+        </Text>
+      </View>
+      <View style={{ height: 6, overflow: "hidden", borderRadius: 999, backgroundColor: palette.line }}>
+        <View style={{ width: `${progress}%`, height: "100%", borderRadius: 999, backgroundColor: palette.primary }} />
+      </View>
+      <Text style={{ color: palette.muted, fontSize: 12 }}>
+        {minimum === null
+          ? "The minimum order value is unavailable."
+          : subtotal === null
+            ? "Review basket quantities to see your progress."
+            : remaining > 0n
+              ? `Add ${formatINR(remaining)} more to continue.`
+              : "Minimum order reached."}
+      </Text>
+    </View>
+  );
+}
+
 export function ActionButton({
   label,
   onPress,
